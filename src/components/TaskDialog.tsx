@@ -134,7 +134,7 @@ export function TaskDialog({ task, defaultDue, onClose, onSave, onDelete }: Prop
             className="field"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="Submit Q4 report"
+            placeholder="Enter the Task"
             autoFocus
           />
         </div>

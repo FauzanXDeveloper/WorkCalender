@@ -28,13 +28,18 @@ const HEARTBEAT_PATH = 'data/heartbeat.json'
 const {
   GH_TOKEN,
   REPO,
-  BRANCH = 'main',
+  BRANCH: BRANCH_ENV,
   TASKS_PASSPHRASE,
   GMAIL_USER,
   GMAIL_APP_PASSWORD,
   NOTIFY_EMAIL,
-  TIMEZONE = 'Asia/Kuala_Lumpur',
+  TIMEZONE: TIMEZONE_ENV,
 } = process.env
+
+// GitHub Actions sets an unset variable to "", not undefined, so a
+// destructuring default would never apply here.
+const BRANCH = BRANCH_ENV || 'main'
+const TIMEZONE = TIMEZONE_ENV || 'Asia/Kuala_Lumpur'
 
 const args = process.argv.slice(2)
 const dryRun = args.includes('--dry-run')

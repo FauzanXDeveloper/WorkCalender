@@ -68,6 +68,7 @@ export function useVault() {
   const envelopeRef = useRef<Envelope | null>(null)
   const pendingRef = useRef<TaskDoc | null>(null)
   const queueRef = useRef<Promise<unknown>>(Promise.resolve())
+  const inflightRef = useRef(0)
   const noticeTimer = useRef<number | undefined>(undefined)
 
   const flash = useCallback((message: string) => {
@@ -277,20 +278,70 @@ export function useVault() {
     (next: Task[], message: string) => {
       setTasks(next)
       setSaving(true)
+      inflightRef.current += 1
+      const settle = () => {
+        inflightRef.current = Math.max(0, inflightRef.current - 1)
+        if (inflightRef.current === 0) setSaving(false)
+      }
       const run = queueRef.current.then(() => persist(next, message))
       queueRef.current = run.catch(() => undefined)
       run
         .then(() => {
-          setSaving(false)
+          settle()
           flash('Saved to GitHub')
         })
         .catch((caught) => {
-          setSaving(false)
+          settle()
           setError(friendly(caught))
         })
     },
     [flash, persist],
   )
+
+  /**
+   * Pulls a newer revision from GitHub without a toast or a spinner. Skipped
+   * while a local write is in flight so the optimistic state is never clobbered.
+   */
+  const syncSilently = useCallback(async () => {
+    const active = settings
+    const key = keyRef.current
+    if (!active || !key || inflightRef.current > 0) return
+    if (document.visibilityState !== 'visible') return
+
+    try {
+      const file = await getFile(active, TASKS_PATH)
+      if (!file || file.sha === shaRef.current) return
+      const doc = JSON.parse(file.content)
+      if (!isEncrypted(doc)) return
+      const plain = await decryptWithKey<TaskDoc>(doc, key)
+      shaRef.current = file.sha
+      setTasks(plain.tasks ?? [])
+      setSyncedAt(new Date())
+    } catch {
+      // Background sync is best effort: stay quiet and retry on the next tick.
+    }
+  }, [settings])
+
+  useEffect(() => {
+    if (phase !== 'ready' || !settings) return
+
+    const timer = window.setInterval(() => {
+      void syncSilently()
+    }, 60_000)
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void syncSilently()
+    }
+    const onFocus = () => void syncSilently()
+
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [phase, settings, syncSilently])
 
   const refresh = useCallback(async () => {
     if (!settings) return

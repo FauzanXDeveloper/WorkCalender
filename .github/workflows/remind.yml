@@ -3,8 +3,10 @@ name: Due reminders
 on:
   schedule:
     # Best effort: GitHub may delay this by a few minutes. The script is
-    # written to catch up rather than skip.
+    # written to catch up rather than skip. Two offset schedules mean at least
+    # one usually lands close to the requested time.
     - cron: '*/15 * * * *'
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
