@@ -1,0 +1,45 @@
+name: Due reminders
+
+on:
+  schedule:
+    # Best effort: GitHub may delay this by a few minutes. The script is
+    # written to catch up rather than skip.
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Print the digest without sending or committing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: reminders
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Check deadlines and send email
+        run: node scripts/remind.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          TASKS_PASSPHRASE: ${{ secrets.TASKS_PASSPHRASE }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          NOTIFY_EMAIL: ${{ vars.NOTIFY_EMAIL }}
+          TIMEZONE: ${{ vars.TIMEZONE }}
