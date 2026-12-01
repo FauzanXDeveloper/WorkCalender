@@ -1,4 +1,12 @@
 {
-  "version": 1,
-  "tasks": []
+  "v": 1,
+  "alg": "AES-GCM-256/PBKDF2-SHA256",
+  "kdf": {
+    "name": "PBKDF2",
+    "hash": "SHA-256",
+    "iterations": 210000,
+    "salt": "8vfBRwBzQIY5vR+2rEdP6A=="
+  },
+  "iv": "Z75dXQhE7Q8aolef",
+  "ciphertext": "xvKfxp6gugOqvqJJYfx+zZehhX4pR2u5dx5JdUJ2CKvHV6A+60JJ8A=="
 }
