@@ -100,10 +100,20 @@ export function useVault() {
       }
 
       envelopeRef.current = doc as Envelope
-      const savedKey = sessionStorage.getItem(SESSION_KEY)
-      if (savedKey) {
+      let key = keyRef.current
+      if (!key) {
+        const savedKey = sessionStorage.getItem(SESSION_KEY)
+        if (savedKey) {
+          try {
+            key = await importKey(savedKey)
+          } catch {
+            sessionStorage.removeItem(SESSION_KEY)
+          }
+        }
+      }
+
+      if (key) {
         try {
-          const key = await importKey(savedKey)
           const plain = await decryptWithKey<TaskDoc>(doc, key)
           keyRef.current = key
           saltRef.current = doc.kdf.salt
@@ -112,6 +122,7 @@ export function useVault() {
           setPhase('ready')
           return
         } catch {
+          keyRef.current = null
           sessionStorage.removeItem(SESSION_KEY)
         }
       }
@@ -128,18 +139,38 @@ export function useVault() {
     else setPhase('needs-settings')
   }, [bootstrap, settings])
 
-  const connect = useCallback(async (next: Settings) => {
-    setError(null)
-    try {
-      await verifyRepository(next)
+  const connect = useCallback(
+    async (next: Settings) => {
+      setError(null)
+      try {
+        await verifyRepository(next)
+      } catch (caught) {
+        setError(friendly(caught))
+        throw caught
+      }
+
+      const repoChanged =
+        !settings ||
+        settings.owner !== next.owner ||
+        settings.repo !== next.repo ||
+        settings.branch !== next.branch
+
+      if (repoChanged) {
+        // Never reuse a key derived for a different repository.
+        keyRef.current = null
+        saltRef.current = null
+        envelopeRef.current = null
+        pendingRef.current = null
+        shaRef.current = null
+        sessionStorage.removeItem(SESSION_KEY)
+      }
+
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(next))
       setSettings(next)
       flash('Repository connected')
-    } catch (caught) {
-      setError(friendly(caught))
-      throw caught
-    }
-  }, [flash])
+    },
+    [flash, settings],
+  )
 
   const rememberKey = useCallback(async (key: CryptoKey, keep: boolean) => {
     if (keep) await rememberSession(key)
