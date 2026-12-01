@@ -343,6 +343,55 @@ export function useVault() {
     }
   }, [phase, settings, syncSilently])
 
+  /**
+   * Re-encrypts the current tasks with a new passphrase and a fresh salt, then
+   * makes the new key active. Reminders keep working as long as the
+   * TASKS_PASSPHRASE secret is updated to the same value.
+   */
+  const changePassphrase = useCallback(
+    async (nextPassphrase: string) => {
+      const active = settings
+      if (!active) throw new Error('No repository connected.')
+      if (!keyRef.current) throw new Error('Unlock the calendar first.')
+
+      const salt = newSalt()
+      const key = await deriveKey(nextPassphrase, salt)
+      const envelope = await encryptDoc({ version: 1, tasks }, key, salt)
+      const body = JSON.stringify(envelope, null, 2) + '\n'
+
+      let written = false
+      for (let attempt = 0; attempt < 3 && !written; attempt++) {
+        try {
+          const result = await putFile(
+            active,
+            TASKS_PATH,
+            body,
+            shaRef.current,
+            'chore: rotate passphrase',
+          )
+          shaRef.current = result.sha
+          written = true
+        } catch (caught) {
+          if (caught instanceof ConflictError && attempt < 2) {
+            const latest = await getFile(active, TASKS_PATH)
+            shaRef.current = latest?.sha ?? null
+            continue
+          }
+          throw caught
+        }
+      }
+      if (!written) throw new Error('Could not save after 3 attempts.')
+
+      keyRef.current = key
+      saltRef.current = salt
+      envelopeRef.current = envelope as unknown as Envelope
+      await rememberKey(key, true)
+      setSyncedAt(new Date())
+      flash('Passphrase changed — update TASKS_PASSPHRASE in GitHub')
+    },
+    [flash, rememberKey, settings, tasks],
+  )
+
   const refresh = useCallback(async () => {
     if (!settings) return
     const before = shaRef.current
@@ -383,6 +432,7 @@ export function useVault() {
     connect,
     createVault,
     unlock,
+    changePassphrase,
     saveTasks,
     refresh,
     lock,

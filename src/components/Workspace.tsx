@@ -190,6 +190,7 @@ export function Workspace({ vault, theme, onToggleTheme }: Props) {
             setShowSettings(false)
             void vault.connect(next)
           }}
+          onChangePassphrase={vault.changePassphrase}
           onDisconnect={vault.disconnect}
           onClose={() => setShowSettings(false)}
         />

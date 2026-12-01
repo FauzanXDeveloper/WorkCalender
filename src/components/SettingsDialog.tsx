@@ -8,6 +8,7 @@ interface Props {
   error: string | null
   busy: boolean
   onSave: (settings: Settings) => void
+  onChangePassphrase: (passphrase: string) => Promise<void>
   onDisconnect: () => void
   onClose: () => void
 }
@@ -24,6 +25,7 @@ export function SettingsDialog({
   error,
   busy,
   onSave,
+  onChangePassphrase,
   onDisconnect,
   onClose,
 }: Props) {
@@ -31,6 +33,35 @@ export function SettingsDialog({
   const [repo, setRepo] = useState(settings.repo)
   const [branch, setBranch] = useState(settings.branch)
   const [pat, setPat] = useState(settings.pat)
+
+  const [nextPassphrase, setNextPassphrase] = useState('')
+  const [confirmPassphrase, setConfirmPassphrase] = useState('')
+  const [passphraseError, setPassphraseError] = useState<string | null>(null)
+  const [changing, setChanging] = useState(false)
+
+  const applyPassphrase = async () => {
+    setPassphraseError(null)
+    if (nextPassphrase.length < 8) {
+      setPassphraseError('Use at least 8 characters.')
+      return
+    }
+    if (nextPassphrase !== confirmPassphrase) {
+      setPassphraseError('The two passphrases do not match.')
+      return
+    }
+    setChanging(true)
+    try {
+      await onChangePassphrase(nextPassphrase)
+      setNextPassphrase('')
+      setConfirmPassphrase('')
+    } catch (caught) {
+      setPassphraseError(
+        caught instanceof Error ? caught.message : 'Could not change the passphrase.',
+      )
+    } finally {
+      setChanging(false)
+    }
+  }
 
   return (
     <Modal
@@ -132,6 +163,48 @@ export function SettingsDialog({
         </div>
 
         {error && <Alert>{error}</Alert>}
+
+        <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+          <h3 className="text-xs font-semibold tracking-[0.06em] text-slate-500 uppercase dark:text-slate-400">
+            Change passphrase
+          </h3>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            Re-encrypts <code>data/tasks.json</code> with a new key. Right after
+            saving, set the <code>TASKS_PASSPHRASE</code> secret to the same
+            value or the email reminders will stop working.
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <input
+              type="password"
+              className="field"
+              placeholder="New passphrase"
+              value={nextPassphrase}
+              onChange={(event) => setNextPassphrase(event.target.value)}
+              autoComplete="new-password"
+            />
+            <input
+              type="password"
+              className="field"
+              placeholder="Confirm passphrase"
+              value={confirmPassphrase}
+              onChange={(event) => setConfirmPassphrase(event.target.value)}
+              autoComplete="new-password"
+            />
+          </div>
+          <button
+            type="button"
+            className="btn-outline mt-2"
+            disabled={changing}
+            onClick={() => void applyPassphrase()}
+          >
+            {changing ? 'Re-encrypting…' : 'Change passphrase'}
+          </button>
+          {passphraseError && (
+            <p className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-400">
+              {passphraseError}
+            </p>
+          )}
+        </div>
 
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
           <h3 className="text-xs font-semibold tracking-[0.06em] text-slate-500 uppercase dark:text-slate-400">
